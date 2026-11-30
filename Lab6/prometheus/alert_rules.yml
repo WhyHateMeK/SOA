@@ -1,0 +1,24 @@
+groups:
+  - name: fittime
+    rules:
+      - alert: ServiceDown
+        expr: up{job="health"} == 0
+        for: 15s
+        labels: {severity: critical}
+        annotations:
+          summary: "Сервіс {{ $labels.service }} не відповідає на /metrics"
+
+      - alert: HighLatencyP99
+        expr: |
+          histogram_quantile(0.99, sum by (le, service) (rate(http_request_duration_seconds_bucket[30s]))) > 1
+        for: 15s
+        labels: {severity: warning}
+        annotations:
+          summary: "p99 латентності {{ $labels.service }} вище 1 с ({{ $value | humanize }} с)"
+
+      - alert: OutboxLagHigh
+        expr: max by (service) (outbox_lag_seconds) > 30
+        for: 10s
+        labels: {severity: warning}
+        annotations:
+          summary: "Події {{ $labels.service }} лежать в outbox вже {{ $value | humanize }} с (аналог replication lag)"

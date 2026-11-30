@@ -1,0 +1,12 @@
+route:
+  receiver: n8n-incident-webhook
+  group_by: [alertname, service]
+  group_wait: 5s
+  group_interval: 30s
+  repeat_interval: 1h
+
+receivers:
+  - name: n8n-incident-webhook
+    webhook_configs:
+      - url: http://n8n:5678/webhook/fittime-incident
+        send_resolved: true

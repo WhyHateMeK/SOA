@@ -1,0 +1,84 @@
+[
+ {
+  "name": "FitTime incident",
+  "active": true,
+  "nodes": [
+   {
+    "parameters": {
+     "httpMethod": "POST",
+     "path": "fittime-incident",
+     "responseMode": "onReceived",
+     "options": {}
+    },
+    "id": "n1",
+    "name": "Alertmanager webhook",
+    "type": "n8n-nodes-base.webhook",
+    "typeVersion": 2,
+    "position": [
+     0,
+     0
+    ],
+    "webhookId": "fittime-incident-hook"
+   },
+   {
+    "parameters": {
+     "jsCode": "const body = $input.first().json.body;\nconst out = [];\nfor (const alert of body.alerts) {\n  const sev = alert.labels.severity || 'warning';\n  out.push({json: {\n    title: `[${sev.toUpperCase()}] ${alert.labels.alertname}: ${alert.annotations.summary || ''}`,\n    severity: sev,\n    status: alert.status,\n    service: alert.labels.service || '',\n    description: JSON.stringify(alert.labels),\n  }});\n}\nreturn out;"
+    },
+    "id": "n2",
+    "name": "Build ticket",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     260,
+     0
+    ]
+   },
+   {
+    "parameters": {
+     "method": "POST",
+     "url": "http://ticket-desk:8090/tickets",
+     "sendBody": true,
+     "specifyBody": "json",
+     "jsonBody": "={{ JSON.stringify($json) }}",
+     "options": {}
+    },
+    "id": "n3",
+    "name": "Create ticket",
+    "type": "n8n-nodes-base.httpRequest",
+    "typeVersion": 4.2,
+    "position": [
+     520,
+     0
+    ]
+   }
+  ],
+  "connections": {
+   "Alertmanager webhook": {
+    "main": [
+     [
+      {
+       "node": "Build ticket",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Build ticket": {
+    "main": [
+     [
+      {
+       "node": "Create ticket",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   }
+  },
+  "settings": {
+   "executionOrder": "v1"
+  },
+  "id": "fittimeIncident01"
+ }
+]
