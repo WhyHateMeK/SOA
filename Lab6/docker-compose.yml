@@ -1,0 +1,251 @@
+name: fittime-lab6
+
+x-app: &app
+  restart: unless-stopped
+  networks: [fittime]
+  depends_on:
+    etcd: {condition: service_healthy}
+    rabbitmq: {condition: service_healthy}
+    postgres: {condition: service_healthy}
+    redis: {condition: service_healthy}
+
+x-env: &env
+  ETCD_URL: http://etcd:2379
+  RABBIT_URL: amqp://fittime:fittime@rabbitmq:5672/
+  REDIS_URL: redis://redis:6379/0
+  JWT_SECRET: ${JWT_SECRET:-fittime-dev-secret}
+
+services:
+  etcd:                       # реєстр сервісів (service discovery) + динамічна конфігурація gateway
+    image: quay.io/coreos/etcd:v3.5.17
+    command:
+      - /usr/local/bin/etcd
+      - --name=etcd
+      - --data-dir=/etcd-data
+      - --listen-client-urls=http://0.0.0.0:2379
+      - --advertise-client-urls=http://etcd:2379
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/etcdctl", "endpoint", "health"]
+      interval: 5s
+      retries: 20
+    networks: [fittime]
+
+  traefik:                    # API Gateway (edge service): маршрути й сервери читає з etcd
+    image: traefik:v3.1
+    command:
+      - --providers.etcd.endpoints=etcd:2379
+      - --providers.etcd.rootKey=traefik
+      - --entryPoints.web.address=:8000
+      - --api.dashboard=true
+      - --api.insecure=true          # дашборд на :8080 (лише для навчального стенду)
+      - --ping=true
+      - --entryPoints.metrics.address=:8082
+      - --metrics.prometheus=true
+      - --metrics.prometheus.entryPoint=metrics
+      - --tracing.otlp=true
+      - --tracing.otlp.http.endpoint=http://jaeger:4318/v1/traces
+      - --tracing.serviceName=traefik
+      - --entryPoints.web.http.middlewares=cors@etcd   # CORS для всіх маршрутів, налаштування лежать в etcd
+      - --accessLog=true
+    ports:
+      - "${GATEWAY_PORT:-8000}:8000"             # єдина точка входу для клієнтів
+      - "${TRAEFIK_PORT:-8080}:8080"             # дашборд Traefik
+    depends_on:
+      etcd: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping"]
+      interval: 5s
+      retries: 20
+    networks: [fittime]
+
+  rabbitmq:                   # message broker (AMQP), веб-інтерфейс на :15672
+    image: rabbitmq:3.12-management
+    environment:
+      RABBITMQ_DEFAULT_USER: fittime
+      RABBITMQ_DEFAULT_PASS: fittime
+    ports:
+      - "${RABBIT_PORT:-15672}:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      retries: 30
+    networks: [fittime]
+
+  postgres:                   # один сервер СУБД, окрема БД на кожен сервіс (init.sql)
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: fittime
+      POSTGRES_PASSWORD: fittime
+    volumes:
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fittime"]
+      interval: 5s
+      retries: 20
+    networks: [fittime]
+
+  redis:                      # стан активного таймера тренування (Workout Service)
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 20
+    networks: [fittime]
+
+  prometheus:                 # збір метрик і правила алертів
+    image: prom/prometheus:v2.55.1
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/alert_rules.yml:/etc/prometheus/alert_rules.yml:ro
+    ports:
+      - "${PROMETHEUS_PORT:-9090}:9090"
+    networks: [fittime]
+
+  alertmanager:               # групує алерти й шле їх у n8n
+    image: prom/alertmanager:v0.27.0
+    volumes:
+      - ./alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    ports:
+      - "${ALERTMANAGER_PORT:-9093}:9093"
+    networks: [fittime]
+
+  jaeger:                     # розподілені трейси (OTLP/HTTP на 4318)
+    image: jaegertracing/all-in-one:1.62.0
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "${JAEGER_PORT:-16686}:16686"
+    networks: [fittime]
+
+  grafana:                    # дашборд і джерела даних налаштовуються з файлів
+    image: grafana/grafana:11.3.0
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/fittime.json
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "${GRAFANA_PORT:-3000}:3000"
+    depends_on: [prometheus]
+    networks: [fittime]
+
+  ticket-desk:                # умовний трекер інцидентів (замість Jira/Slack)
+    build: {context: ticketdesk}
+    ports:
+      - "${TICKETS_PORT:-8090}:8090"
+    networks: [fittime]
+
+  n8n:                        # автоматизація реакції на інциденти
+    image: n8nio/n8n:1.70.3
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - n8n import:workflow --input=/workflows/incident-workflow.json && n8n update:workflow --all --active=true; n8n start
+    environment:
+      N8N_HOST: localhost
+      WEBHOOK_URL: http://localhost:5678/
+      N8N_SECURE_COOKIE: "false"
+      N8N_DIAGNOSTICS_ENABLED: "false"
+    volumes:
+      - ./n8n/incident-workflow.json:/workflows/incident-workflow.json:ro
+    ports:
+      - "${N8N_PORT:-5678}:5678"
+    networks: [fittime]
+
+  keycloak:                   # сервер авторизації (OAuth2 / OpenID Connect), realm імпортується з файлу
+    image: quay.io/keycloak/keycloak:24.0
+    command: start-dev --import-realm
+    environment:
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
+      KC_HOSTNAME_URL: http://localhost:8081
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HTTP_ENABLED: "true"
+    volumes:
+      - ./keycloak/fittime-realm.json:/opt/keycloak/data/import/fittime-realm.json:ro
+    ports:
+      - "${KEYCLOAK_PORT:-8081}:8080"
+    networks: [fittime]
+
+  auth-service:
+    <<: *app
+    build: {context: ., dockerfile: services/auth/Dockerfile}
+    environment:
+      <<: *env
+      ROUTE_PREFIX: /api/auth
+      ROUTE_AUTH: "false"
+      INTERNAL_KEY: ${INTERNAL_KEY:-fittime-internal}
+      CORS_ORIGINS: https://cad.kpi.ua
+
+  user-service:
+    <<: *app
+    build: {context: ., dockerfile: services/user/Dockerfile}
+    environment:
+      <<: *env
+      DB_DSN: postgresql://fittime:fittime@postgres:5432/users_db
+      ROUTE_PREFIX: /api/users
+      ROUTE_AUTH: "false"
+      INTERNAL_KEY: ${INTERNAL_KEY:-fittime-internal}
+
+  catalog-service:
+    <<: *app
+    build: {context: ., dockerfile: services/catalog/Dockerfile}
+    environment:
+      <<: *env
+      DB_DSN: postgresql://fittime:fittime@postgres:5432/catalog_db
+      ROUTE_PREFIX: /api/catalog
+      ROUTE_PUBLIC_RULE: PathPrefix(`/api/catalog`) && Method(`GET`)   # пошук без токена
+      WGER_MODE: auto       # auto: wger.de, а якщо недоступний — офлайн-знімок; offline/online
+
+  workout-service:
+    <<: *app
+    build: {context: ., dockerfile: services/workout/Dockerfile}
+    environment:
+      <<: *env
+      DB_DSN: postgresql://fittime:fittime@postgres:5432/workout_db
+      ROUTE_PREFIX: /api/workouts
+      MIN_WORKOUT_SEC: "5"  # для демонстрації; за моделлю ЛР1 — 60 с
+      SAGA_TIMEOUT: "30"    # секунд без підтвердження Analytics -> компенсація (TIMEOUT)
+
+  planning-service:
+    <<: *app
+    build: {context: ., dockerfile: services/planning/Dockerfile}
+    environment:
+      <<: *env
+      DB_DSN: postgresql://fittime:fittime@postgres:5432/planning_db
+      ROUTE_PREFIX: /api/planning
+
+  analytics-service:
+    <<: *app
+    build: {context: ., dockerfile: services/analytics/Dockerfile}
+    environment:
+      <<: *env
+      DB_DSN: postgresql://fittime:fittime@postgres:5432/analytics_db
+      ROUTE_PREFIX: /api/analytics
+
+  notification-service:
+    <<: *app
+    build: {context: ., dockerfile: services/notification/Dockerfile}
+    environment:
+      <<: *env
+      DB_DSN: postgresql://fittime:fittime@postgres:5432/notification_db
+      ROUTE_PREFIX: /api/notifications
+
+  scheduler:
+    <<: *app
+    build: {context: ., dockerfile: services/scheduler/Dockerfile}
+    environment:
+      <<: *env
+      TICK_SEC: "20"          # для демонстрації; у production — 300
+      WEEK_ENDED_SEC: "60"    # для демонстрації; у production — раз на тиждень
+      REPORT_WEEK: current    # у production — previous
+
+networks:
+  fittime:
+
+volumes:
+  pgdata:
