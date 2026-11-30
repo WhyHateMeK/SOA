@@ -1,0 +1,22 @@
+{
+  "_comment": "Знімок відповідей wger /api/v2/exerciseinfo/ у форматі wger. Використовується ACL, коли wger.de недоступний (WGER_MODE=offline або помилка мережі).",
+  "results": [
+    {"id": 1001, "category": {"id": 15, "name": "Cardio"}, "translations": [{"language": 2, "name": "Running"}], "muscles": [{"name_en": "Quads"}], "equipment": []},
+    {"id": 1002, "category": {"id": 15, "name": "Cardio"}, "translations": [{"language": 2, "name": "Cycling"}], "muscles": [{"name_en": "Quads"}, {"name_en": "Calves"}], "equipment": [{"name": "Bike"}]},
+    {"id": 1003, "category": {"id": 15, "name": "Cardio"}, "translations": [{"language": 2, "name": "Jump rope"}], "muscles": [{"name_en": "Calves"}], "equipment": [{"name": "Rope"}]},
+    {"id": 1004, "category": {"id": 15, "name": "Cardio"}, "translations": [{"language": 2, "name": "Rowing machine"}], "muscles": [{"name_en": "Lats"}], "equipment": [{"name": "Rowing machine"}]},
+    {"id": 1005, "category": {"id": 10, "name": "Abs"}, "translations": [{"language": 2, "name": "Plank"}], "muscles": [{"name_en": "Abs"}], "equipment": [{"name": "none (bodyweight exercise)"}]},
+    {"id": 1006, "category": {"id": 10, "name": "Abs"}, "translations": [{"language": 2, "name": "Crunches"}], "muscles": [{"name_en": "Abs"}], "equipment": [{"name": "Gym mat"}]},
+    {"id": 1007, "category": {"id": 11, "name": "Chest"}, "translations": [{"language": 2, "name": "Push-ups"}], "muscles": [{"name_en": "Chest"}, {"name_en": "Triceps"}], "equipment": [{"name": "none (bodyweight exercise)"}]},
+    {"id": 1008, "category": {"id": 11, "name": "Chest"}, "translations": [{"language": 2, "name": "Bench press"}], "muscles": [{"name_en": "Chest"}], "equipment": [{"name": "Barbell"}]},
+    {"id": 1009, "category": {"id": 9, "name": "Legs"}, "translations": [{"language": 2, "name": "Squats"}], "muscles": [{"name_en": "Quads"}, {"name_en": "Glutes"}], "equipment": [{"name": "Barbell"}]},
+    {"id": 1010, "category": {"id": 9, "name": "Legs"}, "translations": [{"language": 2, "name": "Lunges"}], "muscles": [{"name_en": "Quads"}], "equipment": [{"name": "Dumbbell"}]},
+    {"id": 1011, "category": {"id": 12, "name": "Back"}, "translations": [{"language": 2, "name": "Pull-ups"}], "muscles": [{"name_en": "Lats"}], "equipment": [{"name": "Pull-up bar"}]},
+    {"id": 1012, "category": {"id": 12, "name": "Back"}, "translations": [{"language": 2, "name": "Deadlift"}], "muscles": [{"name_en": "Lower back"}], "equipment": [{"name": "Barbell"}]},
+    {"id": 1013, "category": {"id": 8, "name": "Arms"}, "translations": [{"language": 2, "name": "Biceps curls"}], "muscles": [{"name_en": "Biceps"}], "equipment": [{"name": "Dumbbell"}]},
+    {"id": 1014, "category": {"id": 13, "name": "Shoulders"}, "translations": [{"language": 2, "name": "Shoulder press"}], "muscles": [{"name_en": "Shoulders"}], "equipment": [{"name": "Dumbbell"}]},
+    {"id": 1015, "category": {"id": 9, "name": "Legs"}, "translations": [{"language": 2, "name": "Hamstring stretch"}], "muscles": [{"name_en": "Hamstrings"}], "equipment": [{"name": "Gym mat"}]},
+    {"id": 1016, "category": {"id": 13, "name": "Shoulders"}, "translations": [{"language": 2, "name": "Shoulder stretch"}], "muscles": [{"name_en": "Shoulders"}], "equipment": []},
+    {"id": 1017, "category": {"id": 14, "name": "Calves"}, "translations": [{"language": 2, "name": "Calf raises"}], "muscles": [{"name_en": "Calves"}], "equipment": [{"name": "none (bodyweight exercise)"}]}
+  ]
+}
